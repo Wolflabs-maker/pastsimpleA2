@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WOLF LABS // Global Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;700;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        /* Variáveis de Cor - Tema "Aviation / Explorer HUD" */
+        :root {
+            --bg-base: #0f172a; /* Slate 900 */
+            --bg-panel: #1e293b; /* Slate 800 */
+            --accent-amber: #fbbf24; /* Amber 400 */
+            --accent-amber-hover: #f59e0b;
+            --accent-sky: #38bdf8; /* Sky 400 */
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --error-red: #ef4444;
+        }
+
+        body {
+            font-family: 'Montserrat', sans-serif;
+            background-color: var(--bg-base);
+            color: var(--text-main);
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            /* Padrão de fundo estilo mapa topográfico/radar */
+            background-image: 
+                radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.05) 0%, transparent 40%),
+                radial-gradient(circle at 20% 80%, rgba(251, 191, 36, 0.05) 0%, transparent 40%),
+                linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 30px 30px, 30px 30px;
+        }
+
+        .tech-font { font-family: 'Space Mono', monospace; }
+        .amber-glow { color: var(--accent-amber); text-shadow: 0 0 15px rgba(251, 191, 36, 0.5); }
+        .sky-glow { color: var(--accent-sky); text-shadow: 0 0 15px rgba(56, 189, 248, 0.5); }
+
+        /* Painéis estilo Cartão de Embarque / Radar */
+        .hud-panel {
+            background: rgba(30, 41, 59, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(56, 189, 248, 0.2);
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5), inset 0 0 20px rgba(56, 189, 248, 0.02);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* Mira / Cantos do Painel */
+        .crosshair {
+            position: absolute; width: 20px; height: 20px; border-color: var(--accent-sky); border-style: solid; opacity: 0.7;
+        }
+        .crosshair.tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; }
+        .crosshair.tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; }
+        .crosshair.bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; }
+        .crosshair.br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+
+        /* Botões de Múltipla Escolha */
+        .choice-btn {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255,255,255,0.05);
+            color: var(--text-main);
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            cursor: pointer; padding: 18px 24px; border-radius: 8px;
+            text-align: left; font-weight: 500; font-size: 1rem;
+            display: flex; align-items: center; gap: 15px;
+        }
+        .choice-btn::before {
+            content: '\f0da'; font-family: 'FontAwesome'; color: var(--text-muted); transition: color 0.2s;
+        }
+        .choice-btn:hover:not(.disabled) { 
+            background: #1e293b; transform: translateX(5px); border-color: rgba(56, 189, 248, 0.3); 
+        }
+        .choice-btn.selected { 
+            background: rgba(56, 189, 248, 0.1); border-color: var(--accent-sky); color: white; 
+        }
+        .choice-btn.selected::before { color: var(--accent-sky); }
+
+        /* Bug Detector */
+        .bug-word {
+            display: inline-block; padding: 6px 14px; margin: 4px;
+            border-radius: 6px; cursor: pointer; transition: all 0.2s;
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.05);
+            font-weight: 600;
+        }
+        .bug-word:hover { background: rgba(255,255,255,0.1); }
+        .bug-word.selected { 
+            background: rgba(239, 68, 68, 0.15); color: var(--error-red); 
+            border: 1px solid var(--error-red); box-shadow: 0 0 10px rgba(239, 68, 68, 0.3); 
+        }
+
+        /* Syntax Builder */
+        .link-node {
+            background: rgba(15, 23, 42, 0.8); border: 1px dashed rgba(255,255,255,0.2);
+            padding: 12px 24px; border-radius: 8px; cursor: pointer;
+            transition: 0.2s; font-size: 0.95rem; color: var(--text-main); font-weight: 600;
+        }
+        .link-node:hover { background: #1e293b; transform: translateY(-2px); border-color: var(--accent-amber); border-style: solid; }
+        .link-node.selected { background: var(--accent-amber); color: #000; border-color: var(--accent-amber); border-style: solid; }
+
+        /* Selector Integrado (Inline Toggle) */
+        .inline-btn {
+            background: rgba(251, 191, 36, 0.1);
+            border: 1px dashed var(--accent-amber);
+            color: var(--accent-amber);
+            padding: 4px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: 'Space Mono', monospace;
+            font-weight: bold;
+            display: inline-flex;
+            min-width: 100px;
+            justify-content: center;
+        }
+        .inline-btn:hover { background: rgba(251, 191, 36, 0.2); }
+        .inline-btn.active { 
+            background: var(--accent-amber); color: #000; border-style: solid; 
+            box-shadow: 0 0 15px rgba(251, 191, 36, 0.4); 
+        }
+
+        /* Botão Principal */
+        .primary-btn {
+            background-color: var(--accent-sky);
+            color: #0f172a;
+            border-radius: 8px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            transition: all 0.2s;
+            box-shadow: 0 4px 15px rgba(56, 189, 248, 0.3);
+        }
+        .primary-btn:hover {
+            background-color: #7dd3fc;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(56, 189, 248, 0.5);
+        }
+
+        /* Barra de Progresso do Voo */
+        .flight-path { width: 100%; height: 2px; background: rgba(255,255,255,0.1); position: relative; margin-bottom: 40px; }
+        .flight-progress { position: absolute; top: 0; left: 0; height: 100%; background: var(--accent-sky); transition: width 0.5s ease; box-shadow: 0 0 10px var(--accent-sky); }
+        .plane-icon { position: absolute; top: -7px; right: -10px; color: var(--accent-sky); font-size: 14px; transform: rotate(45deg); transition: right 0.5s ease; }
+
+        /* Efeitos Visuais */
+        .hide { display: none !important; }
+        .fade-in { animation: fadeIn 0.4s ease-out forwards; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(15px); } to { opacity: 1; transform: translateY(0); } }
+
+        .passport-stamp {
+            position: absolute; right: 20px; top: 20px; opacity: 0.1; transform: rotate(-15deg); font-size: 100px; color: var(--accent-amber); pointer-events: none;
+        }
+
+        /* Fita Ticker */
+        .ticker-wrap { width: 100%; overflow: hidden; background-color: #020617; padding: 8px 0; border-bottom: 1px solid rgba(56, 189, 248, 0.2); }
+        .ticker { display: inline-block; white-space: nowrap; animation: ticker 40s linear infinite; font-size: 0.7rem; color: var(--accent-sky); font-weight: 600; }
+        @keyframes ticker { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg-base); }
+        ::-webkit-scrollbar-thumb { background: #475569; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--accent-sky); }
+    </style>
+</head>
+<body class="flex flex-col items-center">
+
+    <!-- Ticker de Voo -->
+    <div class="ticker-wrap tech-font uppercase tracking-widest fixed top-0 z-50">
+        <div class="ticker">
+            FLIGHT DEPARTING /// EXPECTATION VS REALITY /// BAGGAGE CLAIM AREA /// EXPLORING NEW CULTURES /// REMEMBERING THE PAST SIMPLE /// REGULAR AND IRREGULAR VERBS IN PROGRESS ///
+        </div>
+    </div>
+
+    <!-- Cabeçalho Principal -->
+    <header class="max-w-6xl mx-auto w-full flex justify-between items-center mt-16 mb-8 pb-6 relative z-10 border-b border-slate-800 px-4 md:px-8">
+        <div class="flex items-center gap-5">
+            <div class="w-14 h-14 bg-slate-800 rounded-xl flex items-center justify-center border border-sky-500/30 shadow-[0_0_15px_rgba(56,189,248,0.2)]">
+                <span class="text-3xl text-sky-400"><i class="fa-solid fa-plane-departure"></i></span>
+            </div>
+            <div>
+                <h1 class="text-3xl font-black uppercase tracking-tight text-white">WOLF <span class="sky-glow">LABS</span></h1>
+                <p class="text-[0.65rem] tech-font text-slate-400 uppercase tracking-[0.2em] mt-1">Node A2 • Past Simple & Travel Stories</p>
+            </div>
+        </div>
+        <div class="text-right">
+            <div class="text-[0.65rem] tech-font text-slate-400 uppercase tracking-widest mb-1">Flight Accuracy</div>
+            <div class="text-2xl font-bold tech-font text-white" id="accuracy-display">0%</div>
+        </div>
+    </header>
+
+    <main class="max-w-4xl mx-auto w-full flex-grow flex flex-col relative z-10 px-4 md:px-8">
+        
+        <!-- Abas de Navegação -->
+        <div class="flex gap-3 mb-8 overflow-x-auto pb-2 tech-font">
+            <button onclick="changeNode('lab')" id="tab-lab" class="bg-slate-800/50 border border-sky-500/50 text-sky-400 font-bold px-6 py-2.5 rounded-lg text-xs uppercase tracking-widest hover:bg-slate-800 transition">01. Travel Log (Grammar)</button>
+            <button onclick="changeNode('dilemma')" id="tab-dilemma" class="bg-transparent border border-slate-700 text-slate-500 font-bold px-6 py-2.5 rounded-lg text-xs uppercase tracking-widest hover:bg-slate-800/50 transition">02. Travel Stories</button>
+            <button onclick="changeNode('vault')" id="tab-vault" class="bg-transparent border border-slate-700 text-slate-500 font-bold px-6 py-2.5 rounded-lg text-xs uppercase tracking-widest hover:bg-slate-800/50 transition">03. Voice Memo</button>
+        </div>
+
+        <!-- SECÇÃO: LABORATÓRIO DE GRAMÁTICA -->
+        <div id="section-lab" class="hud-panel p-6 md:p-12 fade-in">
+            <div class="crosshair tl"></div><div class="crosshair tr"></div>
+            <div class="crosshair bl"></div><div class="crosshair br"></div>
+            <i class="fa-solid fa-passport passport-stamp"></i>
+
+            <div class="flex justify-between items-end mb-8">
+                <div class="text-[0.75rem] tech-font text-white uppercase tracking-widest font-bold flex items-center gap-2" id="ex-counter">
+                    <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> DESTINATION 01/20
+                </div>
+                <div class="text-[0.65rem] tech-font text-sky-300 uppercase tracking-widest bg-sky-900/30 border border-sky-500/30 px-3 py-1 rounded-md" id="ex-mode">
+                    MODE: LOADING...
+                </div>
+            </div>
+
+            <!-- Flight Progress -->
+            <div class="flight-path">
+                <div class="flight-progress" id="progress-bar" style="width: 5%">
+                    <i class="fa-solid fa-plane plane-icon"></i>
+                </div>
+            </div>
+
+            <div id="lab-container" class="min-h-[300px] flex flex-col justify-center items-center relative z-10">
+                <!-- Overlay Sucesso -->
+                <div id="success-overlay" class="hide absolute inset-0 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm z-20 rounded-xl">
+                    <div class="bg-sky-500 text-slate-900 font-black py-4 px-10 rounded-lg text-sm uppercase tracking-widest shadow-[0_0_30px_rgba(56,189,248,0.6)] scale-110 transition-transform flex items-center gap-3">
+                        <i class="fa-solid fa-check-double"></i> BOARDING PASS APPROVED
+                    </div>
+                </div>
+                <div id="lab-content" class="w-full text-center"></div>
+            </div>
+
+            <div class="mt-10 flex flex-col md:flex-row justify-between items-center gap-6 pt-6 border-t border-slate-700/50 relative z-10">
+                <div id="undo-hint" class="text-[0.65rem] tech-font text-slate-500 uppercase opacity-0 transition-opacity">
+                    > Click again to undo selection
+                </div>
+                <div class="flex gap-4 w-full md:w-auto">
+                    <button id="verify-btn" class="hide w-full md:w-auto primary-btn py-3.5 px-10 uppercase text-xs tech-font">Verify Syntax</button>
+                    <button id="next-btn" onclick="nextExercise()" class="hide w-full md:w-auto bg-slate-800 border border-slate-600 text-white font-bold py-3.5 px-10 rounded-lg uppercase text-xs hover:border-sky-400 hover:text-sky-400 transition tech-font">Next Flight ></button>
+                </div>
+            </div>
+        </div>
+
+        <!-- SECÇÃO: DILEMAS (TRAVEL STORIES) -->
+        <div id="section-dilemma" class="hide hud-panel p-8 md:p-12 fade-in">
+            <div class="crosshair tl"></div><div class="crosshair tr"></div>
+            <div class="crosshair bl"></div><div class="crosshair br"></div>
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-black mb-2 uppercase text-white tracking-tight">Travel <span class="sky-glow">Stories</span></h2>
+                <p class="text-xs text-slate-400 uppercase tracking-widest tech-font">Expectations vs Reality</p>
+            </div>
+            <div id="dilemma-list" class="space-y-6 max-w-3xl mx-auto"></div>
+        </div>
+
+        <!-- SECÇÃO: COFRE DIGITAL (VOICE MEMO) -->
+        <div id="section-vault" class="hide hud-panel p-8 md:p-12 fade-in">
+            <div class="crosshair tl"></div><div class="crosshair tr"></div>
+            <div class="crosshair bl"></div><div class="crosshair br"></div>
+            <div class="text-center mb-12">
+                <h2 class="text-3xl font-black mb-2 uppercase text-white tracking-tight">Homework <span class="amber-glow">Mission</span></h2>
+                <p class="text-xs text-slate-400 uppercase tracking-widest tech-font">Audio Assignment Guide</p>
+            </div>
+            <div id="vault-list" class="space-y-4 max-w-3xl mx-auto"></div>
+        </div>
+
+    </main>
+
+    <footer class="max-w-6xl mx-auto w-full text-center mt-12 mb-8 opacity-40">
+        <p class="text-[0.6rem] tech-font uppercase tracking-widest text-slate-300">Wolf Labs // A2 Past Simple Engine // My First Big Trip Module</p>
+    </footer>
+
+    <script>
+        // DADOS: A2 Past Simple (Regular e Irregular)
+        const exercises = [
+            { 
+                id: 1, 
+                type: 'choice', 
+                q: "IRREGULAR VERB: Last year, I ___ to Paris for my first big trip.", 
+                options: ["go", "went", "goed"], 
+                a: 1, // 'went'
+                starter: "On my first big trip, I went to...",
+                feedback: "Correct! 'Go' is an irregular verb. In the past, it becomes 'went'."
+            },
+            { 
+                id: 2, 
+                type: 'inline', 
+                q: "REGULAR VERB: Choose the correct past form for 'stay'.", 
+                parts: ["We ", " in a very nice hotel near the center."],
+                options: ["stayed", "stay", "staying"], 
+                a: 0, // 'stayed'
+                starter: "During my vacation, I stayed in a...",
+                feedback: "Good job! 'Stay' is a regular verb. We just add '-ed' to make it past ('stayed')."
+            },
+            { 
+                id: 3, 
+                type: 'hunt', 
+                q: "BUG DETECTOR: Find the mistake in this negative sentence.", 
+                sentence: ["I", "didn't", "went", "to", "the", "museum", "because", "I", "was", "tired."], 
+                a: 2, // 'went' -> 'go'
+                starter: "One place I didn't go to was...",
+                feedback: "Bug caught! After 'didn't', the main verb must be in the base form. It should be 'didn't go'."
+            },
+            { 
+                id: 4, 
+                type: 'link', 
+                q: "SYNTAX BUILDER: Choose the correct blocks to build the sentence.", 
+                nodes: [["She", "Her"], ["buyed", "bought", "buying"], ["a"], ["new"], ["camera"], ["for", "to"], ["the"], ["trip."]], 
+                a: ["She", "bought", "a", "new", "camera", "for", "the", "trip."],
+                starter: "Before my trip, I bought...",
+                feedback: "Perfect! 'Bought' is the irregular past form of 'buy'."
+            },
+            { 
+                id: 5, 
+                type: 'choice', 
+                q: "QUESTIONS: How do we ask a question in the Past Simple?", 
+                options: ["Do you like the local food there?", "Was you like the local food there?", "Did you like the local food there?"], 
+                a: 2,
+                starter: "When I travel, my favorite food is...",
+                feedback: "Correct! We use 'Did' + Subject + Base Verb to ask questions in the Past Simple."
+            },
+            { 
+                id: 6, 
+                type: 'inline', 
+                q: "IRREGULAR VERB: The past form of 'eat'.", 
+                parts: ["We loved Italy. We ", " pizza every single day."],
+                options: ["eated", "ate", "eat"], 
+                a: 1, // 'ate'
+                starter: "The best thing I ate on vacation was...",
+                feedback: "Delicious! 'Eat' becomes 'ate' in the past."
+            },
+            { 
+                id: 7, 
+                type: 'hunt', 
+                q: "BUG DETECTOR: Spot the incorrect verb form.", 
+                sentence: ["We", "see", "a", "beautiful", "sunset", "yesterday", "evening."], 
+                a: 1, // 'see' -> 'saw'
+                starter: "The most beautiful thing I saw was...",
+                feedback: "Watch out! Because of 'yesterday', we need the past form. The past of 'see' is 'saw'."
+            },
+            { 
+                id: 8, 
+                type: 'link', 
+                q: "SYNTAX BUILDER: Choose the correct past blocks.", 
+                nodes: [["I", "Me"], ["take", "taked", "took"], ["much", "many"], ["photos", "photo"], ["there."]], 
+                a: ["I", "took", "many", "photos", "there."],
+                starter: "I always take photos when...",
+                feedback: "Well done. 'Took' is the past of 'take'."
+            },
+            { 
+                id: 9, 
+                type: 'choice', 
+                q: "VERB TO BE: Describing the conditions.", 
+                options: ["The weather were very cold.", "The weather was very cold.", "The weather did very cold."], 
+                a: 1,
+                starter: "The weather on my trip was...",
+                feedback: "Correct! 'Weather' is singular (it), so we use 'was'."
+            },
+            { 
+                id: 10, 
+                type: 'inline', 
+                q: "IRREGULAR VERB: A travel nightmare.", 
+                parts: ["My friend ", " his passport at the airport!"],
+                options: ["lose", "losed", "lost"], 
+                a: 2, // 'lost'
+                starter: "I was scared because I lost my...",
+                feedback: "Exactly. The past of 'lose' is 'lost'."
+            },
+            { 
+                id: 11, 
+                type: 'hunt', 
+                q: "BUG DETECTOR: Question structure error.", 
+                sentence: ["Did", "she", "visited", "the", "old", "castle", "in", "Scotland?"], 
+                a: 2, // 'visited' -> 'visit'
+                starter: "I really want to visit...",
+                feedback: "Remember the rule! 'Did' is already in the past, so the main verb stays normal: 'Did she visit'."
+            },
+            { 
+                id: 12, 
+                type: 'link', 
+                q: "SYNTAX BUILDER: Exploring the city.", 
+                nodes: [["We", "Us"], ["walk", "walked", "walking"], ["around"], ["the"], ["city"], ["all", "every"], ["day."]], 
+                a: ["We", "walked", "around", "the", "city", "all", "day."],
+                feedback: "Great sentence. 'Walked' is a regular verb."
+            },
+            { 
+                id: 13, 
+                type: 'choice', 
+                q: "IRREGULAR VERB: Shopping.", 
+                options: ["I bought a lot of souvenirs for my family.", "I buyed a lot of souvenirs for my family.", "I did buyed a lot of souvenirs for my family."], 
+                a: 0,
+                feedback: "Correct! 'Buy' is irregular, changing to 'bought'."
+            },
+            { 
+                id: 14, 
+                type: 'inline', 
+                q: "VERB TO BE: Flight issues.", 
+                parts: ["Unfortunately, the flight ", " delayed by three hours."],
+                options: ["were", "did", "was"], 
+                a: 2, // 'was'
+                feedback: "Correct. 'The flight' is singular, so we use 'was'."
+            },
+            { 
+                id: 15, 
+                type: 'hunt', 
+                q: "BUG DETECTOR: Negative structure.", 
+                sentence: ["We", "didn't", "tried", "the", "local", "spicy", "food."], 
+                a: 2, // 'tried' -> 'try'
+                feedback: "Bug fixed! After 'didn't', always use the base verb: 'didn't try'."
+            },
+            { 
+                id: 16, 
+                type: 'link', 
+                q: "SYNTAX BUILDER: Transportation.", 
+                nodes: [["He", "Him"], ["catched", "caught", "catch"], ["the"], ["early", "earlier"], ["train."]], 
+                a: ["He", "caught", "the", "early", "train."],
+                feedback: "'Caught' is the irregular past form of 'catch'."
+            },
+            { 
+                id: 17, 
+                type: 'choice', 
+                q: "IRREGULAR VERB: Expectations.", 
+                options: ["I thinked the trip would be cheaper.", "I thought the trip would be cheaper.", "I did thought the trip would be cheaper."], 
+                a: 1,
+                feedback: "Very good! The past of 'think' is 'thought'."
+            },
+            { 
+                id: 18, 
+                type: 'inline', 
+                q: "IRREGULAR VERB: Checkout time.", 
+                parts: ["We ", " our bags at the hotel reception."],
+                options: ["left", "leaved", "leave"], 
+                a: 0, // 'left'
+                feedback: "Correct! 'Leave' becomes 'left' in the past."
+            },
+            { 
+                id: 19, 
+                type: 'hunt', 
+                q: "BUG DETECTOR: Verb to be agreement.", 
+                sentence: ["They", "was", "very", "tired", "after", "the", "long", "flight."], 
+                a: 1, // 'was' -> 'were'
+                feedback: "Since the subject is 'They' (plural), we must use 'were', not 'was'."
+            },
+            { 
+                id: 20, 
+                type: 'link', 
+                q: "SYNTAX BUILDER: Final conclusion.", 
+                nodes: [["It"], ["were", "did", "was"], ["a", "an"], ["amazing", "amazed"], ["experience."]], 
+                a: ["It", "was", "an", "amazing", "experience."],
+                feedback: "Perfect! You've mastered the Past Simple forms for travel stories."
+            }
+        ];
+
+        // Dilemas: Travel Stories (Expectations vs Reality)
+        const dilemmas = [
+            { title: "THE LOST LUGGAGE", q: "You arrived in London, but your bag didn't. You had no clothes for two days. How did you feel and what did you buy?", starters: ["When I arrived, I felt...", "Because I didn't have my bag, I bought...", "In the end, it was..."] },
+            { title: "EXPECTATION VS REALITY", q: "You booked a 5-star hotel online, but when you arrived, the room was small and dirty. What did you do?", starters: ["I thought the hotel was...", "When I saw the room, I immediately...", "I went to the reception and said..."] },
+            { title: "THE TRAVEL EXPERT", q: "A friend wants to visit the city you went to last year. Based on your experience, what did you love, and what didn't you like?", starters: ["When I visited that city, I loved...", "However, I didn't like...", "My advice is..."] }
+        ];
+
+        // Cofre: Voice Memo (Trabalho de casa do PDF)
+        const vaultQuestions = [
+            { q: "Task: Record a 2-minute audio sharing your 'First Big Trip'.", s: "Use your phone to record the story. Speak naturally!" },
+            { q: "Grammar Requirement 1: Use 3 Regular Verbs in Past Simple.", s: "Example: visited, stayed, walked, booked." },
+            { q: "Grammar Requirement 2: Use 3 Irregular Verbs in Past Simple.", s: "Example: went, saw, ate, bought, caught." },
+            { q: "Format:", s: "Upload the MP3/WAV file to the WOLF Portal before next class." }
+        ];
+
+        let currentIdx = 0;
+        let score = 0;
+        let selectedIndices = [];
+        let selectedBug = null;
+        let selectedChoice = null;
+
+        const labContent = document.getElementById('lab-content');
+        const verifyBtn = document.getElementById('verify-btn');
+        const nextBtn = document.getElementById('next-btn');
+        const progressBar = document.getElementById('progress-bar');
+        const accuracyText = document.getElementById('accuracy-display');
+        const undoHint = document.getElementById('undo-hint');
+        const successOverlay = document.getElementById('success-overlay');
+
+        function init() {
+            // Algoritmo Fisher-Yates para baralhar os exercícios a 100% de forma aleatória
+            shuffleFisherYates(exercises);
+            
+            renderExercise();
+            renderVault();
+            renderDilemmas();
+            changeNode('lab');
+        }
+
+        // Função robusta de embaralhamento (Fisher-Yates)
+        function shuffleFisherYates(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        // Embaralhar opções e sintaxe
+        function shuffle(array) {
+            return shuffleFisherYates([...array]); // Retorna uma nova array embaralhada para os botões
+        }
+
+        function renderExercise() {
+            const ex = exercises[currentIdx];
+            if (!labContent) return;
+            labContent.innerHTML = '';
+            verifyBtn.classList.add('hide');
+            nextBtn.classList.add('hide');
+            undoHint.classList.add('opacity-0');
+            successOverlay.classList.add('hide');
+            
+            selectedIndices = [];
+            selectedBug = null;
+            selectedChoice = null;
+
+            // Mostrar sempre a progressão sequencial (01/20, 02/20...) independentemente do ID do exercício
+            document.getElementById('ex-counter').innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span> DESTINATION ${String(currentIdx + 1).padStart(2, '0')}/${exercises.length}`;
+            
+            let modeName = "MULTIPLE CHOICE";
+            if(ex.type === 'hunt') modeName = "BUG DETECTOR";
+            if(ex.type === 'link') modeName = "SYNTAX BUILDER";
+            if(ex.type === 'inline') modeName = "INLINE SELECTOR";
+            document.getElementById('ex-mode').innerText = `MODE: ${modeName}`;
+            
+            progressBar.style.width = `${((currentIdx) / exercises.length) * 100}%`;
+
+            let html = `<h2 class="text-xl md:text-2xl font-bold mb-8 text-white max-w-2xl mx-auto leading-relaxed whitespace-pre-line">${ex.q}</h2>`;
+
+            // Renderizar Selector Integrado (Inline)
+            if(ex.type === 'inline') {
+                html += `<div class="text-xl md:text-2xl font-medium leading-loose mt-4 bg-slate-900/50 p-6 rounded-xl border border-slate-700 shadow-inner max-w-2xl mx-auto text-white flex flex-wrap items-center justify-center gap-2">
+                    <span>${ex.parts[0]}</span>
+                    <button id="inline-btn" class="inline-btn" data-idx="-1" onclick="cycleInline(this)">[...]</button>
+                    <span>${ex.parts[1]}</span>
+                </div>`;
+            } else if(ex.type === 'choice') {
+                let shuffledOptions = ex.options.map((opt, i) => ({ text: opt, originalIdx: i }));
+                shuffledOptions = shuffle(shuffledOptions);
+                html += `<div class="grid grid-cols-1 gap-3 w-full max-w-xl mx-auto">`;
+                shuffledOptions.forEach((optObj) => {
+                    html += `<button onclick="handleChoice(${optObj.originalIdx}, this)" class="choice-btn tech-font text-sm md:text-base">${optObj.text}</button>`;
+                });
+                html += `</div>`;
+            } else if(ex.type === 'hunt') {
+                html += `<div class="text-xl font-medium leading-loose mt-4 bg-slate-900/50 p-6 rounded-xl border border-slate-700 shadow-inner max-w-2xl mx-auto">`;
+                ex.sentence.forEach((word, i) => {
+                    html += `<span onclick="handleBug(${i}, this)" class="bug-word">${word}</span>`;
+                });
+                html += `</div>`;
+            } else if(ex.type === 'link') {
+                html += `<div class="flex flex-wrap justify-center gap-3 w-full mt-4 bg-slate-900/50 p-8 rounded-xl border border-slate-700 max-w-3xl mx-auto">`;
+                ex.nodes.forEach((group, gIdx) => {
+                    let shuffledGroup = group.map((node, i) => ({ text: node, originalIdx: i }));
+                    shuffledGroup = shuffle(shuffledGroup);
+                    html += `<div class="flex flex-col gap-2">`;
+                    shuffledGroup.forEach((nodeObj) => {
+                        html += `<div onclick="handleLink(${gIdx}, ${nodeObj.originalIdx}, this)" class="link-node">${nodeObj.text}</div>`;
+                    });
+                    html += `</div>`;
+                });
+                html += `</div>`;
+            }
+
+            labContent.innerHTML = html;
+        }
+
+        // Lógica Botão Inline
+        function cycleInline(el) {
+            const ex = exercises[currentIdx];
+            let idx = parseInt(el.getAttribute('data-idx'));
+            idx = (idx + 1) % ex.options.length;
+            el.setAttribute('data-idx', idx);
+            el.innerText = ex.options[idx];
+            el.classList.add('active');
+            selectedChoice = idx;
+            verifyBtn.classList.remove('hide');
+            verifyBtn.onclick = verifyInline;
+            undoHint.classList.remove('opacity-0');
+        }
+
+        // Lógica Múltipla Escolha
+        function handleChoice(i, el) {
+            const all = document.querySelectorAll('.choice-btn');
+            if(selectedChoice === i) {
+                selectedChoice = null; el.classList.remove('selected'); verifyBtn.classList.add('hide'); undoHint.classList.add('opacity-0');
+            } else {
+                all.forEach(e => e.classList.remove('selected')); el.classList.add('selected'); selectedChoice = i;
+                verifyBtn.classList.remove('hide'); verifyBtn.onclick = verifyChoice; undoHint.classList.remove('opacity-0');
+            }
+        }
+
+        // Lógica Bug Detector
+        function handleBug(i, el) {
+            const all = document.querySelectorAll('.bug-word');
+            if(selectedBug === i) {
+                selectedBug = null; el.classList.remove('selected'); verifyBtn.classList.add('hide'); undoHint.classList.add('opacity-0');
+            } else {
+                all.forEach(e => e.classList.remove('selected')); el.classList.add('selected'); selectedBug = i;
+                verifyBtn.classList.remove('hide'); verifyBtn.onclick = verifyBug; undoHint.classList.remove('opacity-0');
+            }
+        }
+
+        // Lógica Syntax Builder
+        function handleLink(gIdx, originalIdx, el) {
+            const groupEls = el.parentElement.querySelectorAll('.link-node');
+            if(selectedIndices[gIdx] === originalIdx) {
+                el.classList.remove('selected'); selectedIndices[gIdx] = undefined;
+            } else {
+                groupEls.forEach(e => e.classList.remove('selected')); el.classList.add('selected'); selectedIndices[gIdx] = originalIdx;
+            }
+            const allSet = selectedIndices.filter(x => x !== undefined).length === exercises[currentIdx].nodes.length;
+            verifyBtn.classList.toggle('hide', !allSet);
+            undoHint.classList.toggle('opacity-0', !selectedIndices.some(x => x !== undefined));
+            if(allSet) verifyBtn.onclick = verifyLink;
+        }
+
+        // Funções Validação
+        function verifyInline() { finishEx(selectedChoice === exercises[currentIdx].a); }
+        function verifyChoice() { finishEx(selectedChoice === exercises[currentIdx].a); }
+        function verifyBug() { finishEx(selectedBug === exercises[currentIdx].a); }
+        function verifyLink() {
+            const ex = exercises[currentIdx];
+            const isCorrect = selectedIndices.every((val, i) => val === ex.nodes[i].indexOf(ex.a[i]));
+            finishEx(isCorrect);
+        }
+
+        // Feedback / Finalizar
+        function finishEx(isCorrect) {
+            verifyBtn.classList.add('hide');
+            undoHint.classList.add('opacity-0');
+            const ex = exercises[currentIdx];
+
+            if(isCorrect) {
+                triggerSuccess();
+                updateAccuracy(1);
+                let feedbackHtml = `
+                    <div class="mt-8 fade-in text-left max-w-2xl mx-auto">
+                        <div class="bg-slate-900/80 border-l-4 border-sky-400 p-5 rounded-r-lg">
+                            <span class="text-[0.65rem] font-bold text-sky-400 uppercase tracking-widest block mb-2 tech-font">System Analysis:</span>
+                            <p class="text-sm text-slate-300">${ex.feedback || 'Syntax valid. Proceed to next destination.'}</p>
+                        </div>
+                `;
+                if(ex.starter) {
+                    feedbackHtml += `
+                        <div class="bg-gradient-to-r from-sky-900/20 to-transparent border-l-2 border-sky-400 p-4 rounded-r mt-4 text-left">
+                            <span class="text-[0.6rem] font-bold text-white uppercase tracking-widest block mb-2 tech-font">Speaking Starter:</span>
+                            <p class="text-sm italic text-slate-400">"> ${ex.starter}"</p>
+                        </div>
+                    `;
+                }
+                feedbackHtml += `</div>`;
+                labContent.innerHTML += feedbackHtml;
+            } else {
+                const labPanel = document.getElementById('section-lab');
+                labPanel.style.border = "1px solid #ef4444"; 
+                setTimeout(() => labPanel.style.border = "1px solid rgba(56, 189, 248, 0.2)", 1000);
+            }
+            nextBtn.classList.remove('hide');
+        }
+
+        // Animação de sucesso
+        function triggerSuccess() {
+            successOverlay.classList.remove('hide');
+            setTimeout(() => successOverlay.classList.add('hide'), 800);
+        }
+
+        // Pontuação
+        function updateAccuracy(pts) { score += pts; accuracyText.innerText = `${Math.round((score / exercises.length) * 100)}%`; }
+
+        function nextExercise() {
+            currentIdx++;
+            if(currentIdx < exercises.length) renderExercise();
+            else finishLab();
+        }
+
+        // Fim da viagem
+        function finishLab() {
+            labContent.innerHTML = `
+                <div class="text-center py-12 fade-in">
+                    <i class="fa-solid fa-earth-americas text-6xl text-sky-400 mb-6"></i>
+                    <h1 class="text-5xl font-black text-white mb-6 uppercase tracking-tighter">TRIP <span class="text-sky-400">COMPLETED</span></h1>
+                    <p class="text-slate-400 mb-10 max-w-md mx-auto text-sm leading-relaxed">Mission accomplished. You have successfully mastered the <strong>Past Simple</strong> (Regular & Irregular verbs). You are now ready to tell your travel stories to the world.</p>
+                    <button onclick="changeNode('dilemma')" class="primary-btn py-4 px-12 text-sm tech-font">Share Stories</button>
+                </div>`;
+            progressBar.style.width = "100%";
+        }
+
+        // Renderizar Roleplay
+        function renderDilemmas() {
+            const container = document.getElementById('dilemma-list');
+            if (!container) return;
+            dilemmas.forEach((d, i) => {
+                const div = document.createElement('div');
+                div.className = 'bg-slate-900/50 hover:bg-slate-900 transition border border-slate-700 p-8 rounded-xl fade-in';
+                div.innerHTML = `
+                    <div class="flex items-center gap-4 mb-5">
+                        <span class="bg-sky-900/50 text-sky-400 border border-sky-500/30 tech-font font-bold px-3 py-1 text-[0.65rem] rounded-md uppercase tracking-widest">STORY 0${i+1}</span>
+                        <h3 class="text-xl font-bold text-white uppercase">${d.title}</h3>
+                    </div>
+                    <p class="text-slate-300 mb-6 text-sm leading-relaxed">${d.q}</p>
+                    <div class="bg-black/30 p-5 rounded-lg border border-white/5">
+                        <span class="text-[0.65rem] text-slate-500 uppercase tracking-widest block mb-3 font-bold tech-font">Speaking Toolkit:</span>
+                        <ul class="text-sm text-slate-400 italic space-y-3">
+                            ${d.starters.map(s => `<li><span class="text-sky-400 font-bold mr-2">></span>${s}</li>`).join('')}
+                        </ul>
+                    </div>`;
+                container.appendChild(div);
+            });
+        }
+
+        // Renderizar Homework (Vault)
+        function renderVault() {
+            const list = document.getElementById('vault-list');
+            if (!list) return;
+            vaultQuestions.forEach((v, i) => {
+                const item = document.createElement('div');
+                item.className = 'bg-slate-900/50 p-6 rounded-xl fade-in flex flex-col md:flex-row gap-6 items-start md:items-center hover:bg-slate-900 transition border border-slate-700';
+                item.style.animationDelay = `${i * 0.05}s`;
+                item.innerHTML = `
+                    <div class="w-12 h-12 bg-black rounded-lg border border-slate-600 flex items-center justify-center flex-shrink-0 text-white shadow-inner">
+                        <i class="fa-solid fa-microphone-lines text-amber-400"></i>
+                    </div>
+                    <div class="flex-grow">
+                        <p class="text-white font-bold mb-2 text-sm">${v.q}</p>
+                        <p class="text-xs text-slate-400 tech-font">Info: <span class="italic text-slate-500">"${v.s}"</span></p>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        // Alternar Tabs
+        function changeNode(mode) {
+            document.querySelectorAll('.hud-panel').forEach(p => p.classList.add('hide'));
+            document.querySelectorAll('button[id^="tab-"]').forEach(b => {
+                b.classList.remove('border-sky-500/50', 'text-sky-400', 'bg-slate-800/50');
+                b.classList.add('border-slate-700', 'text-slate-500', 'bg-transparent');
+            });
+            const targetSection = document.getElementById(`section-${mode}`);
+            const targetTab = document.getElementById(`tab-${mode}`);
+            if (targetSection) targetSection.classList.remove('hide');
+            if (targetTab) {
+                targetTab.classList.remove('border-slate-700', 'text-slate-500', 'bg-transparent');
+                targetTab.classList.add('border-sky-500/50', 'text-sky-400', 'bg-slate-800/50');
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
